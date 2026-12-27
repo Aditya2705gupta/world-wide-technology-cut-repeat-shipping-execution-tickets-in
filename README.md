@@ -3,7 +3,7 @@
 An independent project on **World Wide Technology**, built with public information by Aditya Gupta, B.Tech, NSUT.
 It is not affiliated with or endorsed by World Wide Technology.
 
-**Live prototype:** {{LIVE_URL}}  ·  **Report:** [report/report.pdf](report/report.pdf)
+**Live prototype:** https://world-wide-technology-cut-repeat-sh.vercel.app  ·  **Report:** [report/report.pdf](report/report.pdf)
 
 > Synthetic data, generated to match public facts. Findings are illustrative, not the company's real numbers.
 
