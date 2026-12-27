@@ -1,0 +1,16 @@
+metric,value
+labelled_tickets,300.0
+test_tickets,3477.0
+kmeans_purity_pct,61.4
+keyword_accuracy_pct,80.2
+model_accuracy_pct,93.7
+model_accuracy_routed_pct,98.4
+needs_person_pct,4.8
+breach_train_tickets,3922.0
+breach_test_tickets,1517.0
+breach_rate_test_pct,29.6
+flag_rate_pct,24.3
+rule_breaches_caught_pct,35.9
+model_breaches_caught_pct,50.8
+rule_auc,0.602
+model_auc,0.822

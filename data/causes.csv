@@ -1,0 +1,14 @@
+root_cause,cause_name,home_group,blocks_step
+ship_confirm_interface,Ship confirm stuck on interface trip stop,Oracle EBS,ship_confirmed_at
+otm_release_not_sent,Order release not sent to OTM,OTM,otm_planned_at
+asn_not_transmitted,ASN (EDI 856) not sent,Oracle Cloud,asn_sent_at
+shipping_hold,Hold blocking pick release,Oracle EBS,pick_released_at
+serial_mismatch,Serial numbers don't match at ship confirm,Oracle EBS,ship_confirmed_at
+tracking_missing_portal,Tracking missing on the customer portal,Web apps,
+invalid_ship_to,Invalid ship-to address,Oracle Cloud,ship_confirmed_at
+commercial_invoice,Export documents not generated,Oracle Cloud,ship_confirmed_at
+freight_cost_interface,Freight cost not passed to AR,Oracle EBS,invoiced_at
+backorder_reservation,"Reservation lost, line backordered",Oracle EBS,pick_released_at
+carrier_rate_missing,Carrier rate missing in OTM,OTM,otm_planned_at
+access_request,Access request,Web apps,
+needs_person,Needs a person to read,,

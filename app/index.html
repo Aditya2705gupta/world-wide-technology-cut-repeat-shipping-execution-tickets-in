@@ -1,33 +1,247 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex">
-  <title>Cut repeat shipping-execution tickets in WWT's supply chain support queue</title>
+  <title>Root-cause triage for WWT's shipping-execution queue</title>
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&display=swap" rel="stylesheet">
   <style>
-    :root { --page: #f0f2f5; --panel: #fff; --text: #1c1e21; --text-2: #65676b; --line: #e4e6eb; --blue: #0866ff; }
+    /* Hub design master (templates/design/tokens.css), accent set to the blue of the WWT mark. */
+    :root {
+      --font: "Figtree", -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+      --bg: #f1f4f7; --surface: #fff; --surface-2: #e9eef2; --line: rgba(5, 54, 89, .1); --line-strong: #ccd3db;
+      --text: #0a1317; --text-2: #445564; --text-3: #5f6f7d;
+      --accent: #1f5fae; --accent-ink: #fff; --accent-soft: #e3ecf8;
+      --pos: #0d7a24; --pos-soft: #dff2e3; --warn: #753f07; --warn-soft: #fbf0d0; --neg: #b3112e; --neg-soft: #fbe3e6;
+      --info: #1f5fae; --info-soft: #e3ecf8;
+      --today: #a4b0bc; --track: #e1e6eb; --focus: #0064e0;
+      --stage: #0a1317; --on-stage: #fff; --on-stage-2: rgba(255, 255, 255, .64); --stage-line: rgba(255, 255, 255, .14); --stage-accent: #8fb8ee;
+      --shadow-low: 0 1px 1px rgba(0, 0, 0, .1), 0 2px 8px rgba(0, 0, 0, .1);
+      --shadow-med: 0 1px 2px rgba(0, 0, 0, .1), 0 2px 12px rgba(0, 0, 0, .1);
+      --shadow-high: 0 2px 2px rgba(0, 0, 0, .1), 0 8px 24px rgba(0, 0, 0, .1);
+      --r-inner: 8px; --r-el: 12px; --r-con: 16px;
+      --panel: var(--surface);
+    }
+    [data-theme="dark"] {
+      color-scheme: dark;
+      --bg: #111112; --surface: #1f1f22; --surface-2: #28292c; --line: rgba(242, 244, 246, .1); --line-strong: #494d53;
+      --text: #dfe2e5; --text-2: #b0b5bb; --text-3: #8f959d;
+      --accent: #6d9fe0; --accent-ink: #0a1317; --accent-soft: #1b2738;
+      --pos: #5cc08f; --pos-soft: #16291e; --warn: #f2c00b; --warn-soft: #2e2711; --neg: #ff8a93; --neg-soft: #3a1d20;
+      --info: #6d9fe0; --info-soft: #1b2738;
+      --today: #6f747c; --track: #2c2e33; --focus: #3e9efb;
+      --stage: #000; --shadow-low: 0 1px 1px rgba(0, 0, 0, .2), 0 2px 8px rgba(0, 0, 0, .2);
+      --shadow-med: 0 1px 2px rgba(0, 0, 0, .2), 0 2px 12px rgba(0, 0, 0, .2);
+    }
     * { box-sizing: border-box; }
-    body { font: 15px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; margin: 0; color: var(--text); background: var(--page); }
-    header, main, footer { max-width: 960px; margin: 0 auto; padding: 0 20px; }
-    header { display: flex; align-items: center; gap: 12px; padding-top: 24px; }
-    h1 { font-size: 22px; margin: 0; flex: 1; }
-    .panel { background: var(--panel); border-radius: 8px; box-shadow: 0 1px 2px rgba(0,0,0,.12); padding: 20px; margin: 16px 0; }
-    .btn { border: 0; border-radius: 6px; padding: 8px 12px; font: 600 14px system-ui, sans-serif; background: var(--line); cursor: pointer; }
-    .btn-blue { background: var(--blue); color: #fff; }
-    footer { color: var(--text-2); font-size: 13px; padding-bottom: 32px; }
-    dialog { border: 0; border-radius: 10px; padding: 24px; width: min(440px, calc(100vw - 32px)); max-width: none; box-sizing: border-box; box-shadow: 0 8px 30px rgba(0,0,0,.2); }
+    [hidden] { display: none !important; }
+    html { -webkit-text-size-adjust: 100%; }
+    body { margin: 0; background: var(--bg); color: var(--text); font: 14px/20px var(--font); }
+    button, select, input { font: inherit; color: inherit; }
+    :focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
+    .num { font-variant-numeric: tabular-nums; }
+    .wrap { max-width: 1240px; margin: 0 auto; padding: 0 32px; }
+    h2 { font-size: 20px; line-height: 28px; font-weight: 600; margin: 0 0 12px; }
+    h3 { font-size: 14px; line-height: 20px; font-weight: 600; margin: 0 0 8px; }
+
+    .topbar { background: var(--surface); border-bottom: 1px solid var(--line); }
+    .topbar .wrap { display: flex; align-items: center; gap: 12px; min-height: 60px; flex-wrap: wrap; padding-top: 8px; padding-bottom: 8px; }
+    .mark { width: 24px; height: 24px; border-radius: 6px; background: var(--accent); color: #fff; display: grid; place-items: center; flex: none; }
+    .topbar h1 { font-size: 17px; line-height: 24px; font-weight: 600; margin: 0; }
+    .topbar .sub { color: var(--text-2); font-size: 12px; padding-left: 12px; border-left: 1px solid var(--line-strong); }
+    .topbar .actions { margin-left: auto; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .btn { border: 1px solid var(--line-strong); background: var(--surface); border-radius: var(--r-inner); height: 36px; padding: 0 16px; cursor: pointer; font-size: 14px; font-weight: 500; box-shadow: 0 1px 2px rgba(0, 0, 0, .05); }
+    .btn:hover { background: var(--surface-2); }
+    .btn:disabled { opacity: .6; cursor: default; }
+    .btn-accent { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); box-shadow: 0 1px 2px rgba(0, 0, 0, .15); }
+    .btn-accent:hover { background: var(--accent); filter: brightness(1.06); }
+    .switch { position: relative; width: 32px; height: 18px; border-radius: 9px; border: 0; padding: 0; background: var(--line-strong); cursor: pointer; flex: none; }
+    .switch .knob { position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, .2); }
+    @media (prefers-reduced-motion: no-preference) { .switch .knob { transition: transform .175s cubic-bezier(.24, 1, .4, 1); } }
+    .switch[aria-checked="true"] { background: var(--accent); }
+    .switch[aria-checked="true"] .knob { transform: translateX(14px); }
+    .theme { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 500; color: var(--text-2); }
+
+    /* the stage: the one dark band */
+    .stage { background: var(--stage); color: var(--on-stage); }
+    .stage .wrap { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 640px); gap: 48px; align-items: center; padding-top: 56px; padding-bottom: 56px; }
+    .kicker { display: inline-flex; align-items: center; gap: 8px; margin: 0 0 20px; padding: 4px 12px; border: 1px solid var(--stage-line); border-radius: 99px; font-size: 12px; color: var(--on-stage-2); }
+    .kicker::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--stage-accent); }
+    .headline { font-size: 38px; line-height: 48px; font-weight: 400; letter-spacing: -.02em; margin: 0 0 24px; max-width: 560px; min-height: 96px; }
+    .stat { display: flex; align-items: center; gap: 14px; margin: 0; min-height: 52px; }
+    .stat b { font-size: 42px; line-height: 52px; font-weight: 400; letter-spacing: -.02em; color: var(--stage-accent); font-variant-numeric: tabular-nums; }
+    .stat span { font-size: 14px; color: var(--on-stage); font-weight: 500; }
+    .stat small { display: block; font-size: 12px; color: var(--on-stage-2); font-weight: 400; }
+    .story { background: var(--surface); color: var(--text); border-radius: var(--r-con); box-shadow: var(--shadow-med); padding: 20px 24px; display: grid; gap: 16px; }
+    .flow-row { display: grid; grid-template-columns: 56px 1fr; gap: 8px; align-items: start; }
+    .flow-row + .flow-row { border-top: 1px solid var(--line); padding-top: 16px; }
+    .flow-label { font-size: 12px; font-weight: 600; color: var(--text-2); padding-top: 4px; }
+    .flow-label.fix { color: var(--pos); }
+    .flow { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; row-gap: 12px; }
+    .flow li { position: relative; padding: 30px 12px 0 0; font-size: 12px; line-height: 16px; font-weight: 500; flex: 1 1 0; min-width: 88px; max-width: 150px; }
+    .flow li::before { content: ""; position: absolute; top: 0; left: 0; width: 24px; height: 24px; border-radius: 50%; border: 1.5px solid var(--line-strong); background: var(--surface); z-index: 1; }
+    .flow li::after { content: ""; position: absolute; top: 11px; left: 30px; right: 6px; height: 2px; border-radius: 1px; background: var(--line-strong); }
+    .flow li:last-child::after { display: none; }
+    .flow li.bad { color: var(--neg); } .flow li.bad::before { border-color: var(--neg); background: var(--neg-soft); }
+    .flow li.bad::after { background: var(--neg); opacity: .5; }
+    .flow li.new { font-weight: 600; } .flow li.new::before { background: var(--text); border-color: var(--text); }
+    .flow li.good { color: var(--pos); font-weight: 600; } .flow li.good::before { background: var(--pos); border-color: var(--pos); }
+    .flow-note { margin: 0 0 0 64px; font-size: 12px; color: var(--text-2); }
+
+    .switchbar { display: flex; align-items: center; gap: 20px; flex-wrap: wrap; padding: 32px 0 24px; }
+    .viewswitch { display: inline-flex; align-items: center; gap: 10px; font-size: 14px; background: var(--surface); border: 1px solid var(--line); border-radius: 99px; padding: 8px 16px; box-shadow: var(--shadow-low); }
+    .viewswitch .side { color: var(--text-2); cursor: pointer; }
+    .viewswitch .side.on { color: var(--text); font-weight: 600; }
+    .live { margin: 0; font-size: 13px; color: var(--text-2); display: flex; align-items: center; gap: 8px; }
+    .live b { color: var(--text); font-weight: 600; white-space: nowrap; }
+    .live-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: #0d8626; box-shadow: 0 0 0 4px var(--pos-soft); }
+    main { padding-bottom: 64px; }
+    .side-tag { display: inline-block; font-size: 12px; font-weight: 600; border-radius: 99px; padding: 2px 10px; margin-bottom: 8px; background: var(--accent-soft); color: var(--accent); }
+    .team .side-tag { background: var(--surface-2); color: var(--text); }
+
+    /* customer view: the steps on the left, the analyst's queue console on the right */
+    .cust:not([hidden]) { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 32px; align-items: start; }
+    .seg { display: inline-flex; border: 1px solid var(--line-strong); border-radius: var(--r-inner); overflow: hidden; background: var(--surface); }
+    .seg input { position: absolute; opacity: 0; pointer-events: none; }
+    .seg label { padding: 7px 12px; cursor: pointer; font-size: 13px; font-weight: 500; }
+    .seg label + input + label { border-left: 1px solid var(--line-strong); }
+    .seg input:checked + label { background: var(--text); color: var(--surface); }
+    .seg input:focus-visible + label { outline: 2px solid var(--focus); outline-offset: -2px; }
+    .howto { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-el); box-shadow: var(--shadow-low); padding: 12px 14px; margin: 16px 0; min-height: 84px; font-size: 14px; font-weight: 500; }
+    .howto b { display: block; font-size: 12px; color: var(--accent); font-weight: 600; margin-bottom: 2px; }
+    .steps { list-style: none; margin: 0; padding: 0; }
+    .steps li { display: grid; grid-template-columns: 84px 1fr; gap: 8px; padding: 8px 0; border-top: 1px solid var(--line); font-size: 13px; color: var(--text-3); min-height: 37px; }
+    .steps li b { font-weight: 600; }
+    .steps li.past { color: var(--text); }
+    .steps li.now { color: var(--text); background: var(--accent-soft); margin: 0 -8px; padding: 8px; border-radius: 6px; border-top-color: transparent; }
+    .next-row { display: flex; gap: 10px; align-items: center; margin-top: 12px; flex-wrap: wrap; }
+    @media (prefers-reduced-motion: no-preference) { .pulse { animation: nudge 1.6s ease-in-out infinite; } }
+    @keyframes nudge { 0%, 100% { box-shadow: 0 0 0 0 rgba(31, 95, 174, .45); } 50% { box-shadow: 0 0 0 6px rgba(31, 95, 174, 0); } }
+
+    /* the queue console: always light, a ServiceNow-style list */
+    .appwin { --surface: #fff; --surface-2: #f4f6f8; --text: #1b2330; --text-2: #4f5968; --text-3: #6a7480; --line: #e3e7ec; --line-strong: #c4cbd4;
+              --pos: #0d7a24; --pos-soft: #dff2e3; --neg: #b3112e; --neg-soft: #fbe3e6; --warn: #753f07; --warn-soft: #fbf0d0; --info: #1f5fae; --info-soft: #e3ecf8;
+              --accent: #1f5fae; --accent-ink: #fff; --accent-soft: #e3ecf8; --track: #e1e6eb;
+              color-scheme: light; background: var(--surface); color: var(--text); border: 1px solid #c4cbd4; border-radius: var(--r-el); overflow: hidden; box-shadow: var(--shadow-med); min-width: 0; }
+    .appbar { display: flex; align-items: center; gap: 12px; padding: 10px 16px; background: #24323d; color: #fff; flex-wrap: wrap; }
+    .appbar .wordmark { font-weight: 700; font-size: 16px; letter-spacing: .02em; padding-right: 12px; border-right: 1px solid rgba(255, 255, 255, .25); }
+    .appbar span:last-child { font-size: 13px; color: rgba(255, 255, 255, .8); }
+    .appbody { padding: 16px; min-height: 640px; }
+    .controls { display: flex; flex-wrap: wrap; gap: 12px 16px; align-items: end; }
+    .controls label { font-size: 12px; font-weight: 500; color: var(--text-2); display: grid; gap: 4px; }
+    select { height: 36px; padding: 0 8px; border: 1px solid var(--line-strong); border-radius: var(--r-inner); background: var(--surface); color: var(--text); min-width: 160px; }
+    .kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); margin: 16px 0; }
+    .kpis div { padding: 10px 12px 10px 0; min-width: 0; }
+    .kpis div + div { padding-left: 12px; border-left: 1px solid var(--line); }
+    .kpis b { display: block; font-size: 24px; line-height: 30px; font-weight: 600; font-variant-numeric: tabular-nums; }
+    .kpis span { font-size: 12px; color: var(--text-2); }
+    .banner { margin: 0 0 12px; padding: 10px 12px; border-radius: var(--r-inner); font-size: 14px; }
+    .banner:empty { display: none; }
+    .b-good { background: var(--pos-soft); color: var(--pos); } .b-bad { background: var(--neg-soft); color: var(--neg); } .b-info { background: var(--info-soft); color: var(--text); }
+    .groups { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: var(--r-inner); }
+    .groups > li + li { border-top: 1px solid var(--line); }
+    .grow { display: grid; grid-template-columns: minmax(0, 1fr) 120px 64px 76px; gap: 12px; align-items: center; padding: 10px 12px; }
+    .grow .nm { font-weight: 600; min-width: 0; }
+    .grow .nm small { display: block; font-weight: 400; color: var(--text-2); font-size: 12px; }
+    .grow .n { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+    .grow .risk { text-align: right; font-size: 12px; }
+    .meter { height: 8px; background: var(--track); border-radius: 4px; position: relative; }
+    .meter i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; background: var(--text-3); }
+    .groups > li.open { background: var(--surface-2); }
+    .groups > li.open .meter i { background: var(--accent); }
+    .groups > li.linked { background: var(--pos-soft); }
+    .ghead { display: grid; grid-template-columns: minmax(0, 1fr) 120px 64px 76px; gap: 12px; padding: 0 12px 6px; font-size: 12px; color: var(--text-2); font-weight: 600; }
+    .ghead span:nth-child(n+3) { text-align: right; }
+    .list { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+    .list th { font-size: 12px; font-weight: 600; color: var(--text-2); text-align: left; padding: 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+    .list td { padding: 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+    .list td.desc { min-width: 220px; }
+    .list td.r, .list th.r { text-align: right; white-space: nowrap; }
+    .list tr.hl td { background: var(--info-soft); }
+    .inner { margin: 0 12px 12px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-inner); overflow-x: auto; }
+    .tid { font-weight: 600; white-space: nowrap; }
+    .badge { display: inline-flex; align-items: center; gap: 6px; padding: 2px 8px; border-radius: 99px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+    .badge::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+    .bd-neg { background: var(--neg-soft); color: var(--neg); } .bd-warn { background: var(--warn-soft); color: var(--warn); }
+    .bd-ok { background: var(--surface-2); color: var(--text-2); } .bd-info { background: var(--info-soft); color: var(--info); }
+    .tablewrap { overflow-x: auto; border: 1px solid var(--line); border-radius: var(--r-inner); }
+    .empty { padding: 32px 12px; text-align: center; color: var(--text-2); }
+
+    /* team view: flat cards with dark "internal" title bars */
+    .panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-con); overflow: hidden; }
+    .panel + .panel { margin-top: 16px; }
+    .panel-bar { background: #1b2330; color: #fff; padding: 10px 18px; font-weight: 600; font-size: 14px; display: flex; justify-content: space-between; gap: 12px; }
+    .panel-bar span { font-weight: 400; color: rgba(255, 255, 255, .7); }
+    .panel-body { padding: 18px; }
+    .src-note { margin: 0 0 14px; padding: 8px 10px; background: var(--warn-soft); color: var(--warn); border-radius: 6px; font-size: 13px; }
+    .grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
+    .rank { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 13px; }
+    .rank th { font-size: 12px; font-weight: 600; color: var(--text-2); text-align: right; padding: 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+    .rank td { text-align: right; padding: 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+    .rank th:nth-child(-n+2), .rank td:nth-child(-n+2) { text-align: left; }
+    .rank td.cause { white-space: normal; min-width: 200px; }
+    .rank tr.top td { font-weight: 600; }
+    .rank .bar { display: inline-block; height: 8px; border-radius: 4px; background: var(--text-3); vertical-align: middle; margin-right: 8px; }
+    .rank tr.top .bar { background: var(--accent); }
+    .chart { width: 100%; height: auto; display: block; }
+    .chart text { font: 11px var(--font); fill: var(--text-2); }
+    .legend { display: flex; gap: 16px; flex-wrap: wrap; font-size: 12px; color: var(--text-2); margin: 8px 0 0; }
+    .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+    .pair { display: grid; gap: 10px; }
+    .prow { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 10px; align-items: center; font-size: 13px; }
+    .pbars { display: grid; gap: 3px; }
+    .pbars div { display: grid; grid-template-columns: minmax(0, 1fr) 44px; gap: 6px; align-items: center; }
+    .pbars i { display: block; height: 8px; border-radius: 4px; }
+    .pbars span { text-align: right; font-variant-numeric: tabular-nums; font-size: 12px; color: var(--text-2); }
+    .models { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; margin-top: 8px; }
+    .vs { display: grid; gap: 6px; }
+    .vs .brow { display: grid; grid-template-columns: 150px minmax(0, 1fr) 52px; gap: 10px; align-items: center; font-size: 13px; }
+    .btrack { height: 12px; background: var(--track); border-radius: 6px; position: relative; }
+    .btrack i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 6px; }
+    .vs .v { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+    .muted { color: var(--text-2); font-size: 12px; margin: 8px 0 0; }
+    .verify ul { margin: 0; padding-left: 18px; font-size: 14px; }
+    .verify li { margin-bottom: 6px; }
+    .verify a { color: var(--accent); font-weight: 600; }
+    dialog { background: var(--surface); color: var(--text); border: 0; border-radius: var(--r-con); padding: 24px; width: min(440px, calc(100vw - 32px)); max-width: none; box-shadow: var(--shadow-high); }
     dialog dt { font-weight: 600; margin-top: 10px; } dialog dd { margin: 2px 0 0; color: var(--text-2); }
-    :focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+
+    @media (max-width: 1000px) {
+      .stage .wrap { grid-template-columns: minmax(0, 1fr); gap: 32px; padding-top: 40px; padding-bottom: 40px; }
+      .headline { font-size: 30px; line-height: 38px; min-height: 0; }
+      .cust:not([hidden]) { grid-template-columns: minmax(0, 1fr); }
+      .grid2, .models { grid-template-columns: minmax(0, 1fr); }
+    }
+    @media (max-width: 600px) {
+      .wrap { padding: 0 12px; }
+      .topbar .sub, .mark { display: none; }
+      .topbar .actions { margin-left: 0; }
+      .stat b { font-size: 34px; line-height: 42px; }
+      .story { padding: 16px; }
+      .flow-row { grid-template-columns: minmax(0, 1fr); }
+      .flow-note { margin-left: 0; }
+      .flow li { min-width: 72px; }
+      .appbody, .panel-body { padding: 12px 10px; }
+      .kpis b { font-size: 20px; }
+      .kpis div + div { padding-left: 8px; }
+      .grow, .ghead { grid-template-columns: minmax(0, 1fr) 40px 64px; }
+      .grow .meter, .ghead span:nth-child(2) { display: none; }
+      .inner { margin: 0 6px 8px; }
+      select { min-width: 0; width: 100%; }
+      .controls label { flex: 1 1 130px; }
+      .vs .brow { grid-template-columns: 104px minmax(0, 1fr) 48px; }
+      .prow { grid-template-columns: 90px minmax(0, 1fr); }
+    }
   </style>
   <script>
     // Live site only (*.vercel.app): the data comes from /api/data and usage goes to PostHog. Locally and in
     // ./check.sh the same numbers come from data.json and nothing is tracked.
     const live = location.hostname.endsWith(".vercel.app");
-    // loadData() → {fetched_at, views: {name: rows}}. Data projects show fetched_at as "Data last updated".
+    // loadData() → {fetched_at, views: {name: rows}}.
     window.loadData = () => (live ? fetch("/api/data").then((r) => (r.ok ? r.json() : Promise.reject())) : Promise.reject())
       .catch(() => fetch("data.json").then((r) => r.json()));
-    // track("step_done", {step: "..."}): events are screen_viewed, step_done and feature_used.
     window.track = () => {};
     if (live && "phc_tyJh4sL4Merm9C9ewi76XCGo4HarQcCXthbJfKyQY4tc".startsWith("phc_")) {
       const s = document.createElement("script");
@@ -40,44 +254,348 @@
       };
       document.head.append(s);
     }
+    // Theme before first paint: light unless the visitor chose dark.
+    document.documentElement.dataset.theme = localStorage.getItem("theme") === "dark" ? "dark" : "light";
   </script>
 </head>
 <body>
-  <header>
-    <h1>Cut repeat shipping-execution tickets in WWT's supply chain support queue</h1>
-    <button class="btn" id="about">About</button>
-    <button class="btn btn-blue" id="g-start">Guide me</button>
+  <header class="topbar">
+    <div class="wrap">
+      <span class="mark" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></svg></span>
+      <h1>Root-cause triage for the shipping-execution queue</h1>
+      <span class="sub">Prototype for World Wide Technology, synthetic data</span>
+      <div class="actions">
+        <span class="theme">Dark theme <button class="switch" id="themetoggle" role="switch" aria-checked="false" aria-label="Dark theme"><span class="knob"></span></button></span>
+        <button class="btn btn-accent" id="g-start">Guide me</button>
+        <button class="btn" id="about">About</button>
+      </div>
+    </div>
   </header>
-  <main>
-    <section class="panel" id="app">
-      <!-- The prototype: one screen, real inputs that recompute results from the data in this folder. -->
-    </section>
-  </main>
+
+  <section class="stage" aria-label="The finding">
+    <div class="wrap">
+      <div>
+        <p class="kicker">Supply chain IT: ServiceNow shipping-execution queue</p>
+        <h2 class="headline" id="headline"></h2>
+        <p class="stat"><b id="stat-n"></b><span id="stat-t"></span></p>
+      </div>
+      <div class="story" aria-label="The problem and the fix">
+        <div class="flow-row">
+          <span class="flow-label">Today</span>
+          <ol class="flow">
+            <li>Ticket opens, category "Other"</li><li>Queue sorted by age</li><li>Analyst traces the order</li><li class="bad">One ticket fixed</li><li class="bad">Same cause returns</li>
+          </ol>
+        </div>
+        <div class="flow-row">
+          <span class="flow-label fix">Fix</span>
+          <ol class="flow">
+            <li>Ticket opens</li><li class="new">Text names the cause and breach risk</li><li>Grouped with its repeats</li><li>One problem record</li><li class="good">Cause fixed at source</li>
+          </ol>
+        </div>
+        <p class="flow-note" id="flow-note"></p>
+      </div>
+    </div>
+  </section>
+
+  <div class="wrap">
+    <div class="switchbar">
+      <div class="viewswitch">
+        <span class="side side-c on" data-view="cust">Customer view</span>
+        <button class="switch" id="viewtoggle" role="switch" aria-checked="false" aria-label="Show the WWT team view"><span class="knob"></span></button>
+        <span class="side side-t" data-view="team">WWT team view</span>
+      </div>
+      <p class="live"><span class="live-dot" aria-hidden="true"></span><b>Live prototype</b> <span id="updated">Loading the sample data</span></p>
+    </div>
+
+    <main>
+      <section class="cust" id="cust" aria-labelledby="cust-title">
+        <div>
+          <span class="side-tag">Customer view</span>
+          <h2 id="cust-title">The analyst's Monday morning queue</h2>
+          <div class="seg" role="radiogroup" aria-label="How the queue is shown">
+            <input type="radio" name="mode" id="m-today" value="today"><label for="m-today">Today: by age</label>
+            <input type="radio" name="mode" id="m-new" value="new" checked><label for="m-new">With root-cause triage</label>
+          </div>
+          <div class="howto" id="howto" aria-live="polite"></div>
+          <ol class="steps" id="steps"></ol>
+          <div class="next-row">
+            <button class="btn btn-accent pulse" id="next">Open the biggest group</button>
+            <button class="btn" id="restart">Start over</button>
+          </div>
+        </div>
+
+        <div class="appwin">
+          <div class="appbar"><span class="wordmark">WWT</span><span id="apptitle">IT Shipping Execution, open incidents</span></div>
+          <div class="appbody">
+            <div class="controls">
+              <label>Assignment group<select id="queue"></select></label>
+            </div>
+            <div class="kpis" id="kpis"></div>
+            <p class="banner" id="banner" aria-live="polite"></p>
+            <div id="newview">
+              <div class="ghead"><span>Root cause, from the ticket text</span><span>Share of open</span><span>Open</span><span>At risk</span></div>
+              <ol class="groups" id="groups"></ol>
+            </div>
+            <div id="todayview" hidden>
+              <div class="tablewrap">
+                <table class="list"><thead><tr><th>Number</th><th>Short description</th><th>Category</th><th>Group</th><th class="r">Age</th><th>Priority</th></tr></thead><tbody id="todayrows"></tbody></table>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="team" id="team" aria-labelledby="team-title" hidden>
+        <span class="side-tag">WWT team view</span>
+        <div class="panel">
+          <div class="panel-bar">Root causes across the queue <span>internal</span></div>
+          <div class="panel-body">
+            <h2 id="team-title">Which causes to fix at source</h2>
+            <p class="src-note" id="src-note">Synthetic, not WWT data.</p>
+            <div class="controls" style="margin-bottom:12px"><label>Assignment group<select id="t-queue"></select></label></div>
+            <div style="overflow-x:auto">
+              <table class="rank"><thead><tr><th>#</th><th>Root cause</th><th>Tickets</th><th>Share</th><th>Median hours to resolve</th><th>Breached SLA</th><th>Repeats on same order</th></tr></thead><tbody id="t-rank"></tbody></table>
+            </div>
+            <p class="muted" id="t-rank-note"></p>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="panel-bar">Trend and order flow <span>internal</span></div>
+          <div class="panel-body grid2">
+            <div>
+              <h3>Tickets a week: top 5 causes and the rest</h3>
+              <svg class="chart" id="t-weekly" viewBox="0 0 520 220" role="img" aria-label="Weekly tickets, top 5 causes against the rest"></svg>
+              <div class="legend"><span><i style="background:var(--accent)"></i>Top 5 causes</span><span><i style="background:var(--today)"></i>Other causes</span></div>
+            </div>
+            <div>
+              <h3>Median hours at each step of the order flow</h3>
+              <div class="pair" id="t-flow"></div>
+              <div class="legend"><span><i style="background:var(--neg)"></i>Orders that raised a ticket</span><span><i style="background:var(--today)"></i>Orders with none</span></div>
+            </div>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="panel-bar">Model check <span>internal</span></div>
+          <div class="panel-body">
+            <div class="models">
+              <div>
+                <h3>Root cause from the ticket text</h3>
+                <div class="vs" id="t-text"></div>
+                <p class="muted" id="t-text-note"></p>
+              </div>
+              <div>
+                <h3>Breaches caught, flagging the same number of tickets</h3>
+                <div class="vs" id="t-breach"></div>
+                <p class="muted" id="t-breach-note"></p>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="panel-bar">Check the numbers <span>source</span></div>
+          <div class="panel-body verify">
+            <ul>
+              <li><a href="https://github.com/Aditya2705gupta/world-wide-technology-cut-repeat-shipping-execution-tickets-in/blob/main/sql/queries.sql#L26-L41" target="_blank" rel="noopener">Top-5 share</a> (the headline)</li>
+              <li><a href="https://github.com/Aditya2705gupta/world-wide-technology-cut-repeat-shipping-execution-tickets-in/blob/main/sql/queries.sql#L5-L24" target="_blank" rel="noopener">Root causes ranked per assignment group</a> and <a href="https://github.com/Aditya2705gupta/world-wide-technology-cut-repeat-shipping-execution-tickets-in/blob/main/sql/queries.sql#L60-L73" target="_blank" rel="noopener">repeats on the same order</a></li>
+              <li><a href="https://github.com/Aditya2705gupta/world-wide-technology-cut-repeat-shipping-execution-tickets-in/blob/main/sql/queries.sql#L43-L58" target="_blank" rel="noopener">Weekly trend</a> and <a href="https://github.com/Aditya2705gupta/world-wide-technology-cut-repeat-shipping-execution-tickets-in/blob/main/sql/queries.sql#L75-L93" target="_blank" rel="noopener">order-flow funnel</a></li>
+              <li><a href="https://github.com/Aditya2705gupta/world-wide-technology-cut-repeat-shipping-execution-tickets-in/blob/main/sql/queries.sql#L116-L125" target="_blank" rel="noopener">The open queue</a> (the customer view) and <a href="https://github.com/Aditya2705gupta/world-wide-technology-cut-repeat-shipping-execution-tickets-in/blob/main/sql/queries.sql#L138-L140" target="_blank" rel="noopener">model check</a> (from <a href="https://github.com/Aditya2705gupta/world-wide-technology-cut-repeat-shipping-execution-tickets-in/blob/main/model/run.py" target="_blank" rel="noopener">model/run.py</a>)</li>
+              <li>Data: <a href="https://github.com/Aditya2705gupta/world-wide-technology-cut-repeat-shipping-execution-tickets-in/blob/main/data/tickets.csv" target="_blank" rel="noopener">data/tickets.csv</a>, <a href="https://github.com/Aditya2705gupta/world-wide-technology-cut-repeat-shipping-execution-tickets-in/blob/main/data/orders.csv" target="_blank" rel="noopener">data/orders.csv</a>, <a href="https://github.com/Aditya2705gupta/world-wide-technology-cut-repeat-shipping-execution-tickets-in/blob/main/data/ticket_scores.csv" target="_blank" rel="noopener">data/ticket_scores.csv</a></li>
+            </ul>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
 
   <dialog id="intro" aria-labelledby="intro-title">
-    <h2 id="intro-title" style="margin:0 0 4px;font-size:18px">Cut repeat shipping-execution tickets in WWT's supply chain support queue</h2>
+    <h2 id="intro-title" style="margin:0 0 4px;font-size:18px">Root-cause triage for the shipping-execution queue</h2>
     <dl id="intro-body"></dl>
-    <form method="dialog" style="margin-top:16px"><button class="btn btn-blue">Try it</button></form>
+    <form method="dialog" style="margin-top:16px"><button class="btn btn-accent">Try it</button></form>
   </dialog>
   <script>
-    // Intro dialog from project.json (copied next to this page by check.sh); shown once per browser.
     const intro = document.getElementById("intro");
     fetch("project.json").then((r) => r.json()).then(({ intro: i }) => {
       const rows = [["The problem", i.problem], ["Evidence", i.evidence], ["What this does", i.solution], ["Try first", i.tryFirst]];
-      document.getElementById("intro-body").innerHTML = rows.map(([k, v]) => `<dt>${k}</dt><dd></dd>`).join("");
+      document.getElementById("intro-body").innerHTML = rows.map(() => "<dt></dt><dd></dd>").join("");
+      document.querySelectorAll("#intro-body dt").forEach((dt, n) => (dt.textContent = rows[n][0]));
       document.querySelectorAll("#intro-body dd").forEach((dd, n) => (dd.textContent = rows[n][1]));
-      if (!localStorage.getItem("introSeen")) { intro.showModal(); localStorage.setItem("introSeen", "1"); }
+      if (!navigator.webdriver && !localStorage.getItem("introSeen")) { intro.showModal(); localStorage.setItem("introSeen", "1"); }
     }).catch(() => {});
     document.getElementById("about").onclick = () => intro.showModal();
 
+    const $ = (id) => document.getElementById(id);
+    const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+    const fmt = (n) => Math.round(n).toLocaleString("en-US");
+    // Lower-case the first letter for mid-sentence use, but keep acronyms like "ASN" whole.
+    const lc = (s) => (/^[A-Z][a-z]/.test(s) ? s[0].toLowerCase() + s.slice(1) : s);
+    const age = (h) => (h < 24 ? `${Math.round(h)} h` : `${(h / 24).toFixed(1)} d`);
+    const RISK = 0.5;   // a ticket at or above this breach risk is flagged "At risk"
+    const ALL = "All queues";
+    let open = [], ranking = [], repeats = {}, weekly = [], funnel = [], metric = {}, top5 = null;
+
+    // Past SLA beats a risk score; otherwise the model's risk at open time.
+    const status = (r) => r.sla_hours_left < 0 ? ["bd-neg", "Past SLA"] : r.breach_risk >= RISK ? ["bd-warn", `At risk ${Math.round(r.breach_risk * 100)}%`] : ["bd-ok", "On track"];
+    const atRisk = (r) => r.sla_hours_left < 0 || r.breach_risk >= RISK;
+    const inQueue = (q) => open.filter((r) => q === ALL || r.assignment_group === q);
+    function groupsOf(rows) {
+      const by = {};
+      rows.forEach((r) => (by[r.root_cause] ||= { cause: r.root_cause, name: r.cause_name, home: r.home_group, rows: [] }).rows.push(r));
+      return Object.values(by).map((g) => ({ ...g, risk: g.rows.filter(atRisk).length }))
+        .sort((a, b) => (a.cause === "needs_person") - (b.cause === "needs_person") || b.rows.length - a.rows.length || b.risk - a.risk || a.name.localeCompare(b.name));
+    }
+
+    // ---- Customer view: the analyst's queue, one step at a time. ----
+    let mode = "new", t = 0;
+    const STEPS = {
+      new: [["Triage", "Open tickets grouped by the cause in their text"], ["Look closer", "The biggest group, riskiest first"], ["Act", "One problem record for the whole group"]],
+      today: [["Queue", "Open tickets, oldest first"], ["Work one", "Trace the order, find the cause, fix one ticket"], ["Next", "The same cause again, further down the list"]],
+    };
+    const NEXT = { new: ["Open the biggest group", "Link them to one problem record"], today: ["Work the oldest ticket", "Work the next ticket"] };
+
+    function render() {
+      const q = $("queue").value, rows = inQueue(q), gs = groupsOf(rows), g = gs[0];
+      const risky = rows.filter(atRisk).length;
+      $("apptitle").textContent = `IT Shipping Execution, open incidents, ${q === ALL ? "all groups" : q}`;
+      const kp = [[fmt(rows.length), "Open tickets"], [fmt(risky), "At risk or past SLA"],
+        [g && g.cause !== "needs_person" ? `${Math.round(100 * g.rows.length / rows.length)}%` : "–", "Open tickets in the biggest cause"]];
+      $("kpis").innerHTML = kp.map(() => "<div><b></b><span></span></div>").join("");
+      $("kpis").querySelectorAll("div").forEach((d, i) => { d.querySelector("b").textContent = kp[i][0]; d.querySelector("span").textContent = kp[i][1]; });
+
+      $("newview").hidden = mode !== "new"; $("todayview").hidden = mode !== "today";
+      const max = Math.max(1, ...gs.map((x) => x.rows.length));
+      $("groups").innerHTML = gs.length ? gs.map((x, i) => {
+        const opened = mode === "new" && i === 0 && t >= 1;
+        const list = opened ? `<div class="inner"><table class="list"><thead><tr><th>Number</th><th>Short description</th><th>Priority</th><th class="r">Age</th><th>SLA</th></tr></thead><tbody>${
+          [...x.rows].sort((a, b) => atRisk(b) - atRisk(a) || b.breach_risk - a.breach_risk).map((r) => { const [c, l] = status(r); return `<tr><td class="tid">${r.ticket_id}</td><td class="desc">${esc(r.short_description)}</td><td>${r.priority}</td><td class="r">${age(r.age_hours)}</td><td><span class="badge ${c}">${l}</span></td></tr>`; }).join("")}</tbody></table></div>` : "";
+        return `<li class="${opened ? (t >= 2 ? "linked" : "open") : ""}"><div class="grow"><span class="nm">${esc(x.name)}<small>${x.cause === "needs_person" ? "Text too vague to route" : `Belongs in ${x.home}`}</small></span><span class="meter"><i style="width:${100 * x.rows.length / max}%"></i></span><span class="n">${x.rows.length}</span><span class="risk">${x.risk ? `<span class="badge bd-warn">${x.risk}</span>` : `<span class="badge bd-ok">0</span>`}</span></div>${list}</li>`;
+      }).join("") : `<li class="empty">No open tickets in ${esc(q)}. New incidents for this group appear here as they are logged.</li>`;
+
+      const byAge = [...rows].sort((a, b) => b.age_hours - a.age_hours);
+      $("todayrows").innerHTML = byAge.length ? byAge.map((r, i) => `<tr class="${mode === "today" && ((t >= 1 && i === 0) || (t >= 2 && i === 1)) ? "hl" : ""}"><td class="tid">${r.ticket_id}</td><td class="desc">${esc(r.short_description)}</td><td>${r.agent_category}</td><td>${r.assignment_group}</td><td class="r">${age(r.age_hours)}</td><td>${r.priority}</td></tr>`).join("")
+        : `<tr><td class="empty" colspan="6">No open tickets in ${esc(q)}. New incidents for this group appear here as they are logged.</td></tr>`;
+
+      const hist = g && ranking.find((r) => r.queue === ALL && r.root_cause === g.cause), rep = g && repeats[g.cause];
+      let b = ["", ""];
+      if (g && mode === "new" && t === 2) b = ["b-good", `${g.rows.length} tickets linked to one problem record: ${g.name}. Since July this cause raised ${fmt(hist.tickets)} tickets, ${fmt(rep ? rep.repeats : 0)} of them repeats on the same order.`];
+      const o1 = byAge[0], o2 = byAge[1];
+      if (o1 && mode === "today" && t >= 1) {
+        const h = ranking.find((r) => r.queue === ALL && r.root_cause === o1.root_cause);
+        b = ["b-info", `${o1.ticket_id} is filed as "${o1.agent_category}". Tracing ${o1.order_number} shows ${lc(o1.cause_name)}. Tickets like it take ${h.median_hours} hours to resolve, median.`];
+      }
+      if (o2 && mode === "today" && t === 2) {
+        const same = rows.filter((r) => r.root_cause === o2.root_cause).length;
+        b = ["b-bad", `${o2.ticket_id}: ${lc(o2.cause_name)}, one of ${same} open tickets with this cause, each worked on its own. ${risky} tickets at risk of breaching SLA are not flagged anywhere in this list.`];
+      }
+      $("banner").className = "banner " + b[0]; $("banner").textContent = b[1];
+
+      $("steps").innerHTML = STEPS[mode].map(([when, what], i) => `<li class="${i < t ? "past" : i === t ? "now" : ""}"><b>${when}</b><span>${i <= t ? what : ""}</span></li>`).join("");
+      const end = t === 2 || !g || (mode === "today" && t === 1 && !o2);
+      $("next").disabled = end; $("next").classList.toggle("pulse", !end);
+      $("next").textContent = !g ? "No open tickets" : t === 2 ? "Done" : NEXT[mode][t];
+      const tip = !g ? "No open tickets in this group. Choose another assignment group."
+        : mode === "new" ? [`You are the analyst. ${gs.length} root causes sit behind ${rows.length} open tickets. Tap "Open the biggest group".`,
+            "Riskiest first: amber will breach SLA unless worked today. Tap \"Link them to one problem record\".",
+            "One fix at source now covers the whole group. Choose \"Today: by age\" above to compare, or change the group."][t]
+        : ["Today the queue is a flat list, oldest first. Tap \"Work the oldest ticket\".",
+            "Tap \"Work the next ticket\".",
+            "Each repeat is traced again from scratch. Choose \"With root-cause triage\" to compare."][t];
+      $("howto").innerHTML = "<b>How to try it</b>"; $("howto").append(tip);
+    }
+    $("next").onclick = () => { t++; track("step_done", { step: `${mode}_${t}` }); if (mode === "new" && t === 2) track("feature_used", { feature: "link_problem_record" }); render(); };
+    $("restart").onclick = () => { t = 0; render(); };
+    document.querySelectorAll("input[name=mode]").forEach((r) => (r.onchange = () => { mode = r.value; t = 0; track("step_done", { step: `mode_${mode}` }); render(); }));
+    $("queue").onchange = () => { t = 0; track("feature_used", { feature: "queue", value: $("queue").value }); render(); };
+
+    // ---- One switch between the customer view (default) and the WWT team view. ----
+    function showView(which) {
+      const team = which === "team";
+      $("cust").hidden = team; $("team").hidden = !team;
+      $("viewtoggle").setAttribute("aria-checked", team);
+      document.querySelector(".side-c").classList.toggle("on", !team);
+      document.querySelector(".side-t").classList.toggle("on", team);
+      track("feature_used", { feature: "switch_view", view: which });
+    }
+    $("viewtoggle").onclick = () => showView($("team").hidden ? "team" : "cust");
+    document.querySelectorAll(".viewswitch .side").forEach((e) => (e.onclick = () => showView(e.dataset.view)));
+
+    function setTheme(dark) {
+      document.documentElement.dataset.theme = dark ? "dark" : "light";
+      $("themetoggle").setAttribute("aria-checked", dark);
+      localStorage.setItem("theme", dark ? "dark" : "light");
+    }
+    $("themetoggle").onclick = () => setTheme(document.documentElement.dataset.theme !== "dark");
+    setTheme(document.documentElement.dataset.theme === "dark");
+
+    // ---- Team view: the ranking per group (the Tableau screen), trend, order flow, model check. ----
+    function teamRank() {
+      const q = $("t-queue").value, rows = ranking.filter((r) => r.queue === q);
+      const max = Math.max(...rows.map((r) => r.tickets));
+      const top = new Set(rows.filter((r) => r.root_cause !== "needs_person").slice(0, 5).map((r) => r.root_cause));
+      $("t-rank").innerHTML = rows.map((r) => `<tr class="${top.has(r.root_cause) ? "top" : ""}"><td>${r.rank}</td><td class="cause">${esc(r.cause_name)}</td><td><span class="bar" style="width:${Math.round(60 * r.tickets / max)}px"></span>${fmt(r.tickets)}</td><td>${r.share_pct.toFixed(1)}%</td><td>${r.median_hours.toFixed(1)}</td><td>${r.breach_rate_pct.toFixed(1)}%</td><td>${q === ALL && repeats[r.root_cause] ? fmt(repeats[r.root_cause].repeats) : "–"}</td></tr>`).join("");
+      const sum = (rs) => rs.reduce((a, r) => a + r.tickets, 0);
+      const s = 100 * sum(rows.filter((r) => top.has(r.root_cause))) / sum(rows);
+      $("t-rank-note").textContent = `Top 5 in ${q === ALL ? "all groups" : q}: ${s.toFixed(1)}% of its tickets. Repeats are counted across all groups.`;
+    }
+    $("t-queue").onchange = () => { track("step_done", { step: "team_queue" }); teamRank(); };
+
+    function teamCharts() {
+      const W = 520, H = 220, L = 34, B = 24, max = Math.max(...weekly.map((w) => w.tickets)), step = (W - L) / weekly.length;
+      const y = (v) => (H - B) - (H - B - 10) * v / max;
+      let svg = [0, .5, 1].map((f) => `<line x1="${L}" x2="${W}" y1="${y(max * f)}" y2="${y(max * f)}" stroke="var(--line)"/><text x="${L - 6}" y="${y(max * f) + 4}" text-anchor="end">${Math.round(max * f)}</text>`).join("");
+      weekly.forEach((w, i) => {
+        const x = L + i * step + 2, bw = step - 4;
+        svg += `<rect x="${x}" y="${y(w.tickets)}" width="${bw}" height="${y(w.top5) - y(w.tickets)}" fill="var(--today)"/><rect x="${x}" y="${y(w.top5)}" width="${bw}" height="${(H - B) - y(w.top5)}" fill="var(--accent)"/>`;
+        if (i % 4 === 0) svg += `<text x="${x + bw / 2}" y="${H - 8}" text-anchor="middle">${new Date(w.week + "T00:00").toLocaleDateString("en-GB", { day: "numeric", month: "short" })}</text>`;
+      });
+      $("t-weekly").innerHTML = svg;
+
+      const steps = [...new Set(funnel.map((f) => f.step))].slice(1), fmax = Math.max(...funnel.map((f) => f.median_hours_from_prev || 0));
+      $("t-flow").innerHTML = steps.map((s) => {
+        const yes = funnel.find((f) => f.step === s && f.has_ticket), no = funnel.find((f) => f.step === s && !f.has_ticket);
+        return `<div class="prow"><span>${s}</span><div class="pbars"><div><i style="width:${100 * yes.median_hours_from_prev / fmax}%;background:var(--neg)"></i><span>${yes.median_hours_from_prev} h</span></div><div><i style="width:${100 * no.median_hours_from_prev / fmax}%;background:var(--today)"></i><span>${no.median_hours_from_prev} h</span></div></div></div>`;
+      }).join("");
+
+      const vs = (rows) => rows.map(([l, v, c]) => `<div class="brow"><span>${l}</span><div class="btrack"><i style="width:${v}%;background:${c}"></i></div><span class="v">${v}%</span></div>`).join("");
+      $("t-text").innerHTML = vs([["Keyword rules", metric.keyword_accuracy_pct, "var(--today)"], ["Text model", metric.model_accuracy_pct, "var(--accent)"]]);
+      $("t-text-note").textContent = `Right cause on ${fmt(metric.test_tickets)} Sep–Dec tickets. Trained on ${fmt(metric.labelled_tickets)} labelled Jul–Aug tickets. When unsure (${metric.needs_person_pct}% of tickets) it routes to a person; when it routes, it is right ${metric.model_accuracy_routed_pct}% of the time.`;
+      $("t-breach").innerHTML = vs([["Flag every P1 and P2", metric.rule_breaches_caught_pct, "var(--today)"], ["Breach-risk model", metric.model_breaches_caught_pct, "var(--accent)"]]);
+      $("t-breach-note").textContent = `Both flag ${metric.flag_rate_pct}% of ${fmt(metric.breach_test_tickets)} closed Nov–Dec tickets, of which ${metric.breach_rate_test_pct}% breached. Trained on Jul–Oct.`;
+    }
+
+    loadData().then(({ fetched_at, views }) => {
+      open = views.open_queue; ranking = views.cause_ranking; weekly = views.weekly_top5; funnel = views.order_flow_funnel;
+      views.repeat_same_order.forEach((r) => (repeats[r.root_cause] = r));
+      views.model_check.forEach((m) => (metric[m.metric] = m.value));
+      top5 = views.top5_share[0];
+      const queues = [ALL, ...[...new Set(ranking.map((r) => r.queue))].filter((q) => q !== ALL).sort()];
+      queues.forEach((q) => { $("queue").add(new Option(q, q)); $("t-queue").add(new Option(q, q)); });
+      const names = Object.fromEntries(ranking.map((r) => [r.root_cause, r.cause_name]));
+      const first = top5.top5.split(",").slice(0, 2).map((c) => lc(names[c]));
+      $("headline").textContent = "Five root causes raise most of the shipping-execution queue";
+      $("stat-n").textContent = `${top5.top5_share_pct}%`;
+      $("stat-t").innerHTML = "of tickets are repeats of the top 5 root causes<small></small>";
+      $("stat-t").querySelector("small").textContent = `${fmt(top5.top5_tickets)} of ${fmt(top5.all_tickets)} synthetic tickets, Jul to Dec 2026. Biggest: ${first.join(" and ")}.`;
+      $("flow-note").textContent = `Causes predicted from ticket text by the model in model/run.py. Volumes and fix times are my assumptions.`;
+      $("updated").textContent = `Data last updated: ${fetched_at ? new Date(fetched_at).toLocaleDateString("en-GB") : "synthetic sample, queue snapshot 21 Dec 2026, 10:00"}`;
+      $("src-note").textContent = `Synthetic, not WWT data: ${fmt(top5.all_tickets)} sample incidents on ${fmt(views.order_flow_funnel.filter((f) => f.step_no === 1).reduce((a, f) => a + f.orders_reached, 0))} sample orders booked before 1 Dec, 1 Jul to 21 Dec 2026. Causes, volumes and SLA hours are my assumptions.`;
+      render(); teamRank(); teamCharts();
+      if (location.hash === "#team") showView("team");   // shareable link straight to the team view
+    }).catch(() => ($("kpis").textContent = "The queue didn't load. Reload the page to try again."));
   </script>
   <script src="guide.js"></script>
   <script>
-    // Step-by-step guide ("Prototype page layout" item 8 in build_project.md): one step per tap of the main
-    // journey, then the view switch and "Check the numbers". See the top of guide.js for the step format.
     Guide.init({
-      reset: () => {},
-      steps: [],
+      reset: () => { showView("cust"); $("m-new").checked = true; mode = "new"; t = 0; $("queue").value = ALL; render(); $("t-queue").value = ALL; teamRank(); },
+      steps: [
+        { el: "#next", text: "Tap \"Open the biggest group\"", why: "The open queue, grouped by the root cause the model reads in each ticket's text.", done: () => mode === "new" && t >= 1 },
+        { el: "#next", text: "Tap \"Link them to one problem record\"", why: "Amber tickets will breach SLA unless worked today. One fix covers the group.", done: () => mode === "new" && t >= 2 },
+        { el: "label[for=m-today]", text: "Now tap \"Today: by age\" to compare", why: "The same queue as it works today: a flat list, oldest first.", done: () => mode === "today" },
+        { el: "#next", text: "Tap \"Work the oldest ticket\"", why: "The category says little; the analyst traces the order to find the cause.", done: () => mode === "today" && t >= 1 },
+        { el: "#next", text: "Tap \"Work the next ticket\"", why: "The same cause comes up again and is traced again from scratch.", done: () => mode === "today" && t >= 2 },
+        { el: "#viewtoggle", text: "Flip this switch to the WWT team view", why: "The numbers the supply chain IT lead uses to pick what to fix at source.", done: () => !$("team").hidden },
+        { el: "#t-queue", text: "Change \"Assignment group\" to OTM", why: "The drill-down per queue: each group has its own top causes.", done: () => $("t-queue").value !== ALL },
+        { el: ".verify", text: "Every number links to its SQL and CSV here", why: "That's the whole prototype. Tap \"Guide me\" any time to go again.", finish: true },
+      ],
     });
   </script>
 </body>

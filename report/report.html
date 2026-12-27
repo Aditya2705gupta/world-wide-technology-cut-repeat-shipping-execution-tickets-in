@@ -2,28 +2,97 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <title>Cut repeat shipping-execution tickets in WWT's supply chain support queue</title>
+  <title>Find the five causes behind most of WWT's shipping-execution tickets</title>
   <style>
     @page { margin: 18mm; }
     body { font: 11pt/1.5 Georgia, serif; color: #222; max-width: 680px; margin: 0 auto; }
-    h1 { font-size: 22pt; margin: 0 0 4px; }
+    h1 { font-size: 22pt; line-height: 1.2; margin: 0 0 4px; }
     h2 { font: 600 13pt Helvetica, Arial, sans-serif; margin: 24px 0 6px; }
     .sub, .note { font: 9pt Helvetica, Arial, sans-serif; color: #666; }
-    table { border-collapse: collapse; width: 100%; font: 9.5pt Helvetica, Arial, sans-serif; }
+    .big { font: 400 30pt Helvetica, Arial, sans-serif; color: #1f5fae; margin: 14px 0 0; }
+    .big + p { margin-top: 0; font: 10pt Helvetica, Arial, sans-serif; color: #444; }
+    table { border-collapse: collapse; width: 100%; font: 9.5pt Helvetica, Arial, sans-serif; margin: 8px 0; }
     th, td { border-bottom: 1px solid #ddd; padding: 5px 8px; text-align: left; }
+    td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; }
     img { max-width: 100%; }
+    .page { break-before: page; }
+    ol, ul { padding-left: 20px; }
   </style>
 </head>
 <body>
-  <h1>Cut repeat shipping-execution tickets in WWT's supply chain support queue</h1>
-  <p class="sub">An independent project on World Wide Technology by Aditya Gupta, NSUT. Synthetic data.</p>
-  <h2>Problem</h2><p>REPLACE: problem and public evidence.</p>
-  <h2>The customer</h2><p>REPLACE: who feels it, where in their journey, real quotes.</p>
-  <h2>Product thinking</h2><p>REPLACE: why this first, success and guardrail metrics, smallest version, trade-off.</p>
-  <h2>Approach</h2><p>REPLACE: data, SQL, model, prototype.</p>
-  <h2>Findings</h2><p>REPLACE: numbers from the code, with a table or chart.</p>
-  <h2>Recommendation</h2><p>REPLACE: what to change, who owns it, expected impact, how to test it.</p>
-  <h2>How I used AI</h2><p>REPLACE: what Claude generated, what was checked by hand, one correction.</p>
+  <h1>Find the five causes behind most of WWT's shipping-execution tickets</h1>
+  <p class="sub">An independent project on World Wide Technology by Aditya Gupta, NSUT. Synthetic data, shaped to public facts. Not WWT's real numbers.</p>
+
+  <p class="big">61.5%</p>
+  <p>of shipping-execution tickets are repeats of the top 5 root causes (3,367 of 5,475 synthetic tickets, 1 Jul to 21 Dec 2026).</p>
+
+  <h2>The question</h2>
+  <p>Which few root causes make up most of the shipping-execution queue, and which open tickets will breach SLA if nobody looks at them today?</p>
+
+  <h2>Problem</h2>
+  <p>WWT's Analyst post in Mumbai is built around troubleshooting tickets in the IT Shipping Execution queue in ServiceNow, analysing data flows across Oracle EBS, Oracle Cloud and custom web applications, and using SQL for data mining (<a href="http://talentbridge.cisco.com/en/job/analyst-58093">job post</a>). The queue supports integration centres in the US, the Netherlands, India and Singapore (<a href="https://www.wwt.com/service/supply-chain-and-integration-services/overview">wwt.com</a>). A queue worked one ticket at a time, oldest first, fixes tickets but not causes, so the same failure is traced again each time it returns.</p>
+
+  <h2>The customer</h2>
+  <p>The analyst working the queue, and the supply chain IT / Oracle applications lead who decides what gets a permanent fix. Their journey, taken from the job post because the queue is internal:</p>
+  <ol>
+    <li>A ticket arrives; the requester picks a category. In this sample 39.5% are filed as "Other".</li>
+    <li>It lands in an assignment group. 28.7% land in the wrong group first; a reassigned P3 ticket breaches SLA 42.4% of the time against 21.1% when it lands right.</li>
+    <li>The analyst traces the order through EBS, OTM and the web apps to find the cause, then fixes that one ticket.</li>
+    <li>The next ticket is often the same cause on another order, and step 3 starts again.</li>
+  </ol>
+  <p>WWT employees describe order operations as hard to learn and busy: "Training - Really bad in order ops." (<a href="https://www.glassdoor.com/Reviews/Employee-Review-World-Wide-Technology-E9553-RVW57908942.htm">Glassdoor</a>).</p>
+
+  <h2 class="page">Data source</h2>
+  <p>WWT's tickets are internal and wwt.com's robots.txt disallows automated access, so the data is synthetic, generated with a fixed seed (<code>generate_dataset.py</code>) and loaded into Postgres on Neon.</p>
+  <table>
+    <tr><th>Table</th><th class="n">Rows</th><th>What it holds</th></tr>
+    <tr><td>tickets</td><td class="n">5,475</td><td>ServiceNow-style incidents: text, priority, group, picklist category, SLA, breach</td></tr>
+    <tr><td>orders</td><td class="n">20,760</td><td>Sales orders and their timestamps: booked, planned in OTM, pick released, ship confirmed, ASN sent, invoiced</td></tr>
+    <tr><td>ticket_scores</td><td class="n">5,475</td><td>Model output: predicted cause, confidence, breach risk</td></tr>
+  </table>
+  <p>Shaped to public facts: the four integration centres and integration levels 1 to 4 (wwt.com), and EBS, Oracle Cloud, OTM and custom web apps (the job post). The 12 root causes, their shares, resolve times and SLA hours (P1 6, P2 16, P3 48, P4 96) are my assumptions.</p>
+
+  <h2>Method</h2>
+  <ul>
+    <li><b>SQL</b> (10 named queries in <code>sql/queries.sql</code>): cause ranking per queue with GROUPING SETS and RANK, the top-5 share, a weekly trend with LAG and a running share, repeats on the same order with LAG, an order-flow funnel, picklist against cause, breach by priority, the open queue and its ageing.</li>
+    <li><b>Root cause from text</b> (<code>model/run.py</code>): TF-IDF and KMeans (k = 12) to find the causes (purity 61.4%), then TF-IDF and logistic regression trained on 300 labelled Jul–Aug tickets and tested on 3,477 Sep–Dec tickets, against keyword rules. Under 45% confidence, a ticket goes to a person.</li>
+    <li><b>Breach risk at open time</b>: logistic regression on predicted cause, priority, group, after-hours, backlog and wrong-group signals. Trained on Jul–Oct, tested on 1,517 closed Nov–Dec tickets, against "flag every P1 and P2" at the same flag rate.</li>
+  </ul>
+
+  <h2 class="page">Findings</h2>
+  <img src="cause_ranking.png" alt="Root causes ranked by tickets; the top five in blue">
+  <ol>
+    <li><b>5 root causes raise 61.5% of tickets.</b> The top two, ship confirm stuck on interface trip stop and order release not sent to OTM, are 1,828 tickets (33.4%).</li>
+    <li><b>Repeats sit in those causes.</b> 505 of the 3,367 top-5 tickets repeat the same cause on the same order within 7 days; the top two have 345 of them.</li>
+    <li><b>The big causes are slow.</b> Ship confirm: 31.9 hours median, 39.7% breach. OTM order release: 39.7 hours, 45.7% breach.</li>
+    <li><b>The order flow waits at ship confirm.</b> Pick release to ship confirm takes 28.6 hours for ticketed orders against 20.3 hours for the rest.</li>
+  </ol>
+  <table>
+    <tr><th>Model check</th><th class="n">Baseline</th><th class="n">Model</th></tr>
+    <tr><td>Right root cause, Sep–Dec tickets</td><td class="n">80.2% (keyword rules)</td><td class="n">93.7%</td></tr>
+    <tr><td>Breaches caught, flagging 24.3% of Nov–Dec tickets</td><td class="n">35.9% (every P1 and P2)</td><td class="n">50.8%</td></tr>
+    <tr><td>AUC for breach</td><td class="n">0.602</td><td class="n">0.822</td></tr>
+  </table>
+  <p class="note">When the text model routes a ticket it is right 98.4% of the time; it sends 4.8% to a person instead of guessing.</p>
+
+  <h2>Recommendation</h2>
+  <ol>
+    <li><b>Open problem records for the top two causes</b> (supply chain IT / Oracle applications lead): an automatic retry for failed interface trip stops, and a resend job for OTM order releases stuck in error. They average 74.2 tickets a week; if a fix removes half (my assumption), that is 37.1 fewer a week. Test: four weeks before and after, other causes as control.</li>
+    <li><b>Write the predicted cause and breach risk onto each ticket</b> (ServiceNow platform team), routing only at 45% confidence or more. Test: two weeks in shadow mode, then odd ticket numbers routed by the model and even ones as today, comparing reassignments and breach rate.</li>
+    <li><b>Start the morning with the at-risk list</b> (queue lead). Success metric: the top-5 share falling month on month. Guardrail: breach rate on all other tickets must not rise.</li>
+  </ol>
+
+  <h2 class="page">Limitations</h2>
+  <ul>
+    <li>Synthetic data: real numbers will differ, and the causes and shares are assumptions.</li>
+    <li>No app walk-through: the journey comes from the job post and Glassdoor reviews.</li>
+    <li>The text model learns from my generator's phrasing; real tickets are messier and need a few hundred hand-labelled examples first.</li>
+    <li>SLA in calendar hours, with no "awaiting customer" pauses.</li>
+    <li>The weekly saving rests on an assumed 50% fix rate.</li>
+  </ul>
+
+  <h2>How I used AI</h2>
+  <p>Claude drafted the generator, SQL, models, prototype and text. I recomputed the headline in pandas against the SQL (a test does it every run), read a sample of 30 generated tickets, and clicked through the prototype. One correction: the first keyword baseline scored 92.9%, close to the model, because each synthetic cause used only its own words. I added overlapping symptom phrases ("portal still shows not shipped" on a ship confirm failure), which brought the rules to 80.2%.</p>
   <p class="note">Not affiliated with or endorsed by World Wide Technology.</p>
 </body>
 </html>

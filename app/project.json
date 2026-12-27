@@ -1,0 +1,26 @@
+{
+  "track": "data",
+  "teardown": "none: consulting client, no consumer app",
+  "dataSource": {
+    "kind": "synthetic",
+    "urls": [],
+    "why": "WWT's shipping-execution tickets live in its internal ServiceNow queue (no public copy), and wwt.com's robots.txt disallows automated access, so the ticket data is synthetic, generated with a fixed seed."
+  },
+  "title": "Find the five causes behind most of WWT's shipping-execution tickets",
+  "summary": "WWT's IT Shipping Execution queue is worked one ticket at a time, so the same Oracle EBS and OTM failures come back again and again. On 5,475 synthetic ServiceNow-style tickets, SQL and a text model show 5 root causes raise 61.5% of them, and a breach-risk model catches 50.8% of SLA breaches against 35.9% for flagging every P1 and P2.",
+  "pitch": "I built a root-cause triage screen for a shipping-execution queue like the one your Mumbai Analyst works: in my synthetic sample, 5 causes raise 61.5% of tickets, and two of them could be fixed at source.",
+  "headlineMetric": "61.5% of tickets are repeats of the top 5 root causes",
+  "skills": [
+    "SQL",
+    "Python",
+    "ML",
+    "Tableau",
+    "AI"
+  ],
+  "intro": {
+    "problem": "Shipping-execution tickets are worked one by one in age order, so the same failure is traced again each time it comes back.",
+    "evidence": "WWT's Analyst post in Mumbai is built around troubleshooting the ServiceNow shipping-execution queue across Oracle EBS, Oracle Cloud and custom web apps.",
+    "solution": "A text model names each ticket's root cause and its breach risk, so the analyst sees the queue grouped by cause and can link a group to one problem record.",
+    "tryFirst": "Tap \"Open the biggest group\" in the queue, then \"Link them to one problem record\"."
+  }
+}
